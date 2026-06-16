@@ -40,55 +40,40 @@
 		:breakpoints="[0, 1]"
 	>
         <div class="w-full rounded-lg border p-4 bg-gray-50">
-        <div class="font-medium text-sm mb-3">
-                📷 Ambil Selfie
-        </div>
+			<div class="font-medium text-sm mb-3">
+				📷 Ambil Selfie
+			</div>
+			<label class="flex items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer bg-white hover:bg-gray-50">
+				<input type="file" accept="image/*" @change="handleSelfieUpload" class="hidden" />
+					<div v-if="!selfiePreview" class="text-center">
+					<div class="text-3xl mb-1">📸</div>
+					<div class="text-sm text-gray-500">
+						Tap untuk mengambil foto
+					</div>
+				</div>
+                <img v-if="selfiePreview" :src="selfiePreview" class="w-full h-full object-cover rounded-lg" />
+        	</label>
 
-        <label
-                class="flex items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer bg-white hover:bg-gray-50"
-        >
-                <input
-                type="file"
-                accept="image/*"
-                @change="handleSelfieUpload"
-                class="hidden"
-                />
-
-                <div v-if="!selfiePreview" class="text-center">
-                <div class="text-3xl mb-1">📸</div>
-                <div class="text-sm text-gray-500">
-                        Tap untuk mengambil foto
-                </div>
-                </div>
-
-                <img
-                v-if="selfiePreview"
-                :src="selfiePreview"
-                class="w-full h-full object-cover rounded-lg"
-                />
-        </label>
-
-        <div
-                v-if="selfiePreview"
-                class="flex gap-2 mt-3"
-        >
+        <div v-if="selfiePreview" class="flex gap-2 mt-3">
                 <Button
-                variant="solid"
-                class="flex-1"
-                @click="$refs.selfieInput?.click()"
-                >
+					variant="solid"
+					class="flex-1"
+					@click="$refs.selfieInput?.click()"
+				>
                 Ganti Foto
                 </Button>
 
                 <Button
-                variant="outline"
-                class="flex-1"
-                @click="removeSelfie"
-                >
+					variant="outline"
+					class="flex-1"
+					@click="removeSelfie"
+				>
                 Hapus
                 </Button>
         </div>
         </div>
+<div v-if="isUploadingSelfie" class="text-sm text-blue-600 mt-2">Mengupload foto...</div>
+<div v-else-if="selfieUrl" class="text-sm text-green-600 mt-2">Foto berhasil diupload</div>
 		<div class="h-120 w-full flex flex-col items-center justify-center gap-5 p-4 mb-5">
 			<div class="flex flex-col gap-1.5 mt-2 items-center justify-center">
 				<div class="font-bold text-xl">
@@ -119,7 +104,7 @@
 				</div>
 			</template>
 
-			<Button :loading="checkins.insert.loading" variant="solid" class="w-full py-5 text-sm disabled:bg-gray-700" @click="submitLog(nextAction.action)">
+			<Button :loading="checkins.insert.loading || isUploadingSelfie" :disabled="isUploadingSelfie || !selfieUrl" variant="solid" class="w-full py-5 text-sm disabled:bg-gray-700" @click="submitLog(nextAction.action)">
 				{{ __("Confirm {0}", [nextAction.label]) }}
 			</Button>
 		</div>
@@ -147,6 +132,7 @@ const locationStatus = ref("")
 const selfieFile = ref(null)
 const selfiePreview = ref(null)
 const selfieUrl = ref(null)
+const isUploadingSelfie = ref(false)
 const removeSelfie = () => {
     selfieFile.value = null
     selfiePreview.value = null
@@ -243,6 +229,9 @@ const fetchLocation = () => {
 }
 
 const handleEmployeeCheckin = () => {
+	selfieFile.value = null
+	selfiePreview.value = null
+	selfieUrl.value = null
 	checkinTimestamp.value = dayjs().format("YYYY-MM-DD HH:mm:ss")
 
 	if (settings.data?.allow_geolocation_tracking) {
@@ -250,53 +239,18 @@ const handleEmployeeCheckin = () => {
 	}
 }
 
-const handleSelfieUploadOld = async (event) => {
-    const file = event.target.files[0]
-
-    if (!file) return
-
-    selfieFile.value = file
-    selfiePreview.value = URL.createObjectURL(file)
-
-    const formData = new FormData()
-
-    formData.append("file", file)
-    formData.append("is_private", "1")
-
-    try {
-        const response = await fetch(
-            "/api/method/upload_file",
-            {
-                method: "POST",
-                body: formData,
-                credentials: "include"
-            }
-        )
-
-        const result = await response.json()
-
-        selfieUrl.value = result.message.file_url
-    } catch (err) {
-        console.error(err)
-        toast({
-            title: "Error",
-            text: "Upload selfie gagal"
-        })
-    }
-}
-
 const handleSelfieUpload = async (event) => {
-    const file = event.target.files[0]
+    isUploadingSelfie.value = true
+	const file = event.target.files[0]
 
     if (!file) return
-    if (file.size > 15 * 1024 * 1024) {
-    toast({
-        title: "Error",
-        text: "Ukuran foto maksimal 15MB"
-    })
-
-    return
-}
+	if (file.size > 15 * 1024 * 1024) {
+		toast({
+			title: "Error",
+			text: "Ukuran foto maksimal 15MB"
+		})
+		return
+	}
 
     const compressedBlob = await compressImage(
         file,
@@ -326,7 +280,7 @@ const handleSelfieUpload = async (event) => {
 
     formData.append(
         "is_private",
-        0
+        "1"
     )
 
     try {
@@ -335,7 +289,10 @@ const handleSelfieUpload = async (event) => {
             {
                 method: "POST",
                 body: formData,
-                credentials: "include"
+                credentials: "include",
+                headers: {
+					"X-Frappe-CSRF-Token": window.csrf_token
+				}
             }
         )
 
@@ -343,24 +300,25 @@ const handleSelfieUpload = async (event) => {
 
         selfieUrl.value =
             result.message.file_url
-
+        isUploadingSelfie.value = false
         console.log(
             "Uploaded:",
             selfieUrl.value
         )
     } catch (err) {
+        isUploadingSelfie.value = false
         console.error(err)
     }
 }
 
 const submitLog = (logType) => {
-if (!selfieUrl.value) {
-    toast({
-        title: "Error",
-        text: "Selfie wajib diambil terlebih dahulu"
-    })
-    return
-}
+//if (!selfieUrl.value) {
+ //   toast({
+ //       title: "Error",
+ //       text: "Selfie wajib diambil terlebih dahulu"
+ //   })
+ //   return
+//}
 	const actionLabel = logType === "IN" ? __("Check-in") : __("Check-out")
 
 	checkins.insert.submit(
