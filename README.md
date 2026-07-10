@@ -135,7 +135,3 @@ Please read our [Logo and Trademark Policy](TRADEMARK_POLICY.md).
 		</picture>
 	</a>
 </div>
-
-# frappe-hr
-# frappe-hr
-# frappe-hr
